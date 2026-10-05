@@ -12,28 +12,35 @@ permissions:
 jobs:
   build-ipa:
     name: 构建免签名 IPA
-    # 项目 pbxproj 为 objectVersion 77（Xcode 16 格式），deploymentTarget iOS 18
-    # → 必须 Xcode 16+，macos-15 默认即为 Xcode 16.x
+    # Liquid Glass 需要 iOS 26 SDK（Xcode 26）编译，故使用 macos-15 并主动选最新的 Xcode。
+    # 项目 pbxproj 为 objectVersion 77，Xcode 16/26 均可打开（向后兼容）。
     runs-on: macos-15
 
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 检查工具链
+      - name: 选择 Xcode（优先 Xcode 26 / iOS 26 SDK）
         run: |
-          xcodebuild -version
           echo "--- 可用 Xcode ---"
           ls -d /Applications/Xcode*.app
-          # 优先选 Xcode 16.x（项目 objectVersion 77 的目标版本）
-          PREFERRED=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1)
+          # 优先 Xcode 26（含 iOS 26 SDK，启用 Liquid Glass 设计）
+          PREFERRED=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
           if [ -z "$PREFERRED" ]; then
-            PREFERRED=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+            echo "::warning::未找到 Xcode 26，回退到最新可用版本（将不包含 Liquid Glass）"
+            PREFERRED=$(ls -d /Applications/Xcode*.app \
+              | grep -vE '/Xcode(_[0-9.]+)?\.app$' \
+              | sort -V | tail -n 1)
           fi
           sudo xcode-select -s "$PREFERRED/Contents/Developer"
           echo "已选用：$PREFERRED"
           xcodebuild -version
-          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+          SDK=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK: $SDK"
+          case "$SDK" in
+            26.*) echo "✅ SDK 已满足 Liquid Glass 要求" ;;
+            *)    echo "::warning::iOS SDK 为 $SDK，非 26.x，将不启用 Liquid Glass" ;;
+          esac
 
       - name: 赋予构建脚本执行权限
         run: chmod +x build-ipa.sh build-ios.sh
@@ -55,8 +62,34 @@ jobs:
           ls -lh build/AirCard-iOS.ipa
           mkdir -p dist
           cp build/AirCard-iOS.ipa dist/AirCard-iOS-CN.ipa
-          # 记录产物哈希，便于校验
-          shasum -a 256 dist/AirCard-iOS-CN.ipa | tee dist/SHA256.txt
+
+      - name: 校验 SDK 版本（Liquid Glass 依赖 iOS 26 SDK）
+        run: |
+          cd dist
+          rm -rf _check && mkdir _check && cd _check
+          unzip -q ../AirCard-iOS-CN.ipa
+          PLIST=Payload/AirCard-iOS.app/Info.plist
+          SDK=$(/usr/libexec/PlistBuddy -c "Print :DTSDKName" "$PLIST")
+          XC=$(/usr/libexec/PlistBuddy -c "Print :DTXcode" "$PLIST")
+          MINOS=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$PLIST")
+          echo "DTSDKName        = $SDK"
+          echo "DTXcode          = $XC"
+          echo "MinimumOSVersion = $MINOS"
+          case "$SDK" in
+            iphoneos26.*)
+              echo "✅ 使用 iOS 26 SDK，Liquid Glass 已启用" ;;
+            *)
+              echo "::error::DTSDKName=$SDK 不是 iphoneos26.x，产物将不含 Liquid Glass" ;;
+          esac
+          # 确认没有误加兼容性开关（该键会强制退回旧样式）
+          if /usr/libexec/PlistBuddy -c "Print :UIDesignRequiresCompatibility" "$PLIST" 2>/dev/null | grep -qi true; then
+            echo "::error::Info.plist 含 UIDesignRequiresCompatibility=true，会禁用 Liquid Glass"
+            exit 1
+          fi
+          echo "✅ 未设置 UIDesignRequiresCompatibility"
+          cd .. && rm -rf _check
+          # 记录哈希，便于校验
+          shasum -a 256 AirCard-iOS-CN.ipa | tee SHA256.txt
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
@@ -77,6 +110,10 @@ jobs:
           name: AirCard-iOS 中文版 ${{ github.ref_name }}
           body: |
             AirCard-iOS 简体中文汉化版安装包（免签名，由 GitHub Actions 云端构建）。
+
+            - 使用 iOS 26 SDK 构建，支持 **Liquid Glass** 设计语言
+            - 应用内全部界面文案、提示、日志与注释已汉化
+            - 最低系统版本：iOS 18.0
 
             ## 安装方式
             本 IPA **未签名**，需自行签名后安装：
