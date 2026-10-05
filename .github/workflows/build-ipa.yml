@@ -20,15 +20,23 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 检查工具链（失败时自动回退到最新 Xcode）
+      - name: 检查工具链
         run: |
-          xcodebuild -version || true
-          # 选择版本号最高的 Xcode
-          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
-          sudo xcode-select -s "$LATEST/Contents/Developer"
-          echo "已选用：$LATEST"
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          echo "--- 可用 Xcode ---"
+          ls -d /Applications/Xcode*.app
+          # 优先选 Xcode 16.x（项目 objectVersion 77 的目标版本）
+          PREFERRED=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$PREFERRED" ]; then
+            PREFERRED=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          fi
+          sudo xcode-select -s "$PREFERRED/Contents/Developer"
+          echo "已选用：$PREFERRED"
+          xcodebuild -version
+          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: 赋予构建脚本执行权限
+        run: chmod +x build-ipa.sh build-ios.sh
 
       - name: 校验工程文件与依赖
         run: |
@@ -39,7 +47,7 @@ jobs:
           echo "工程文件与 FFI 框架均就位"
 
       - name: 构建 IPA
-        run: ./build-ipa.sh Release
+        run: bash ./build-ipa.sh Release
 
       - name: 核对产物
         run: |
