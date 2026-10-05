@@ -6,7 +6,7 @@ CONFIG="${1:-Release}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
-echo "==> 正在构建 AirCard-iOS（$CONFIG）..."
+echo "==> 正在构建 AirCard-iOS（${CONFIG}）..."
 rm -rf build/DerivedData build/Payload build/*.app build/*.ipa
 mkdir -p build
 
