@@ -501,7 +501,7 @@ struct CreditsSheet: View {
                             .font(.title3)
                             .foregroundStyle(.purple)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Passcode Themes")
+                            Text("密码盘主题")
                                 .font(.subheadline.bold())
                             Text(".passthm 标准格式（Cowabunga / Nugget）")
                                 .font(.caption)
