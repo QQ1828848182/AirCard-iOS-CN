@@ -12,25 +12,26 @@ permissions:
 jobs:
   build-ipa:
     name: 构建免签名 IPA
-    # Liquid Glass 需要 iOS 26 SDK（Xcode 26）编译，故使用 macos-15 并主动选最新的 Xcode。
+    # Liquid Glass 需要 iOS 26 SDK 编译 → 固定使用 Xcode 26.3（runner 上最高稳定版）。
     # 项目 pbxproj 为 objectVersion 77，Xcode 16/26 均可打开（向后兼容）。
     runs-on: macos-15
+
+    env:
+      # 固定版本，避免 runner 镜像更新后选到不兼容的 Xcode
+      XCODE_VERSION: "26.3"
 
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 选择 Xcode（优先 Xcode 26 / iOS 26 SDK）
+      - name: 选择 Xcode ${{ env.XCODE_VERSION }}
         run: |
           echo "--- 可用 Xcode ---"
           ls -d /Applications/Xcode*.app
-          # 优先 Xcode 26（含 iOS 26 SDK，启用 Liquid Glass 设计）
-          PREFERRED=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
-          if [ -z "$PREFERRED" ]; then
-            echo "::warning::未找到 Xcode 26，回退到最新可用版本（将不包含 Liquid Glass）"
-            PREFERRED=$(ls -d /Applications/Xcode*.app \
-              | grep -vE '/Xcode(_[0-9.]+)?\.app$' \
-              | sort -V | tail -n 1)
+          PREFERRED="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ ! -d "$PREFERRED" ]; then
+            echo "::error::未找到 $PREFERRED，请检查 runner 镜像是否已更新"
+            exit 1
           fi
           sudo xcode-select -s "$PREFERRED/Contents/Developer"
           echo "已选用：$PREFERRED"
@@ -39,7 +40,7 @@ jobs:
           echo "iOS SDK: $SDK"
           case "$SDK" in
             26.*) echo "✅ SDK 已满足 Liquid Glass 要求" ;;
-            *)    echo "::warning::iOS SDK 为 $SDK，非 26.x，将不启用 Liquid Glass" ;;
+            *)    echo "::error::iOS SDK 为 $SDK，非 26.x，Liquid Glass 不会启用"; exit 1 ;;
           esac
 
       - name: 赋予构建脚本执行权限
