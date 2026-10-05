@@ -232,7 +232,7 @@ final class AppViewModel: ObservableObject {
         hasPairingFile = exists
         pairingFileName = exists ? (path as NSString).lastPathComponent : ""
         if exists {
-            pairingStatus = "Active: \(pairingFileName) ✅"
+            pairingStatus = "当前生效：\(pairingFileName) ✅"
             log.append("已选择配对文件：\(pairingFileName)")
         }
         scanDocumentsDirectory()

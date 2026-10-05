@@ -203,7 +203,7 @@ final class PairingController: ObservableObject {
                 )
             } else {
                 let msg = cStr(result.error)
-                outcome = .failure(msg.isEmpty ? "pairing failed (rc=\(rc))" : msg)
+                outcome = .failure(msg.isEmpty ? "配对失败（rc=\(rc)）" : msg)
             }
             al_pairing_result_free(&result)
 

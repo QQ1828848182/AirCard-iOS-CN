@@ -1046,7 +1046,7 @@ struct PairingTab: View {
                                         .lineLimit(1)
                                         .truncationMode(.middle)
                                     Spacer()
-                                    Button("Use") {
+                                    Button("使用") {
                                         vm.selectPairingFile(filename: filename)
                                     }
                                     .buttonStyle(.bordered)
