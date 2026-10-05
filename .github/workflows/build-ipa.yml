@@ -1,0 +1,85 @@
+name: 构建 IPA
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    name: 构建免签名 IPA
+    # 项目 pbxproj 为 objectVersion 77（Xcode 16 格式），deploymentTarget iOS 18
+    # → 必须 Xcode 16+，macos-15 默认即为 Xcode 16.x
+    runs-on: macos-15
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 检查工具链（失败时自动回退到最新 Xcode）
+        run: |
+          xcodebuild -version || true
+          # 选择版本号最高的 Xcode
+          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          sudo xcode-select -s "$LATEST/Contents/Developer"
+          echo "已选用：$LATEST"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: 校验工程文件与依赖
+        run: |
+          test -f AirCard-iOS.xcodeproj/project.pbxproj \
+            || { echo "缺少 xcodeproj，请先本地执行 xcodegen generate"; exit 1; }
+          test -d AirliftFFI.xcframework \
+            || { echo "缺少 AirliftFFI.xcframework"; exit 1; }
+          echo "工程文件与 FFI 框架均就位"
+
+      - name: 构建 IPA
+        run: ./build-ipa.sh Release
+
+      - name: 核对产物
+        run: |
+          test -f build/AirCard-iOS.ipa
+          ls -lh build/AirCard-iOS.ipa
+          mkdir -p dist
+          cp build/AirCard-iOS.ipa dist/AirCard-iOS-CN.ipa
+          # 记录产物哈希，便于校验
+          shasum -a 256 dist/AirCard-iOS-CN.ipa | tee dist/SHA256.txt
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: AirCard-iOS-CN-IPA
+          path: |
+            dist/AirCard-iOS-CN.ipa
+            dist/SHA256.txt
+          if-no-files-found: error
+
+      - name: 发布到 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/AirCard-iOS-CN.ipa
+            dist/SHA256.txt
+          name: AirCard-iOS 中文版 ${{ github.ref_name }}
+          body: |
+            AirCard-iOS 简体中文汉化版安装包（免签名，由 GitHub Actions 云端构建）。
+
+            ## 安装方式
+            本 IPA **未签名**，需自行签名后安装：
+            - SideStore / AltStore
+            - LiveContainer
+            - TrollStore（若设备支持）
+            - Xcode 或 iOS App Signer
+
+            ## 使用前提
+            1. iOS 27.0 及以上（或使用导入的配对文件）
+            2. 已运行 LocalDevVPN / WireGuard（回环模式）
+            3. 在「设置 › 隐私与安全性 › 开发者模式 › 与 AirCard-iOS 配对」完成配对，或导入配对文件
+
+            上游项目：https://github.com/Mak5er/AirCard-iOS
